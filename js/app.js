@@ -9,6 +9,7 @@ import { planOrder } from './order.js';
 import { initSprint, sprintAddTask } from './sprint.js';
 import { initQuickLinks } from './quicklinks.js';
 import { checkReminders, requestNotificationPermission } from './reminders.js';
+import { requireAuth } from './authui.js';
 
 // ── Config ───────────────────────────────────────────────────────────────────
 const LISTS = {
@@ -948,7 +949,8 @@ function init() {
   requestNotificationPermission();
 }
 
-init();
+// Sign in first (or skip, while the database is still open), then start the app.
+requireAuth().then(init);
 
 // Small hook for automated tests / debugging in the console.
 window.__tracker = { state, ui, render, load };

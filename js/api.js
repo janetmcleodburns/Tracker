@@ -1,23 +1,35 @@
-// Thin Supabase REST (PostgREST) client. Same project, anon key and tables as the
-// original page. Every call throws on a non-2xx response so callers can roll back.
-export const SUPA_URL = 'https://egqyhhqtcpssdwolbtvd.supabase.co';
-const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVncXloaHF0Y3Bzc2R3b2xidHZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwMjE4NjAsImV4cCI6MjA5NjU5Nzg2MH0.AYzOBpIj4RdbLxrKf_IEQOEurbxDVWtKra_jVZrHKPg';
-const HEADERS = {
-  apikey: SUPA_KEY,
-  Authorization: `Bearer ${SUPA_KEY}`,
-  'Content-Type': 'application/json',
-  Prefer: 'return=representation',
-};
+// Thin Supabase REST (PostgREST) client. Same project and tables as the original page.
+// Every call throws on a non-2xx response so callers can roll back.
+// Calls carry the signed-in user's access token as the bearer and keep the anon key as `apikey`.
+// With no session they fall back to the anon key, which works only while RLS is still off.
+import { SUPA_URL, SUPA_KEY } from './config.js';
+import { getAccessToken, peekAccessToken, readSession } from './auth.js';
+
+export { SUPA_URL };
+
+const BASE_HEADERS = { apikey: SUPA_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' };
 
 export const TABLES = ['wthbf', 'tasks', 'personal_wthbf', 'personal_tasks'];
 
-async function req(method, path, body, opts = {}) {
-  const res = await fetch(`${SUPA_URL}/rest/v1/${path}`, {
+async function authHeaders(force, keepalive) {
+  // A page that is closing cannot wait for a token refresh, so use the stored token as is.
+  const token = keepalive ? peekAccessToken() : await getAccessToken(force);
+  return { ...BASE_HEADERS, Authorization: `Bearer ${token || SUPA_KEY}` };
+}
+
+async function send(method, path, body, opts, force) {
+  return fetch(`${SUPA_URL}/rest/v1/${path}`, {
     method,
-    headers: HEADERS,
+    headers: await authHeaders(force, opts.keepalive),
     body: body === undefined ? undefined : JSON.stringify(body),
     keepalive: !!opts.keepalive,
   });
+}
+
+async function req(method, path, body, opts = {}) {
+  let res = await send(method, path, body, opts, false);
+  // Token rejected (revoked or clock skew): renew once and retry.
+  if (res.status === 401 && readSession() && !opts.keepalive) res = await send(method, path, body, opts, true);
   if (!res.ok) {
     let detail = '';
     try { detail = (await res.json()).message || ''; } catch { /* ignore */ }

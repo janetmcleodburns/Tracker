@@ -694,7 +694,9 @@
 <script>
 const SUPA_URL='https://egqyhhqtcpssdwolbtvd.supabase.co';
 const SUPA_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVncXloaHF0Y3Bzc2R3b2xidHZkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEwMjE4NjAsImV4cCI6MjA5NjU5Nzg2MH0.AYzOBpIj4RdbLxrKf_IEQOEurbxDVWtKra_jVZrHKPg';
-const hdrs={'apikey':SUPA_KEY,'Authorization':`Bearer ${SUPA_KEY}`,'Content-Type':'application/json','Prefer':'return=representation'};
+// Sends the signed-in user's token (stored by the main page) as the bearer; falls back to the anon key.
+// Read at call time, so a token renewed by the keep-alive script at the bottom is picked up.
+const hdrs={'apikey':SUPA_KEY,get 'Authorization'(){try{const s=JSON.parse(localStorage.getItem('sb-egqyhhqtcpssdwolbtvd-auth-token')||'null');if(s&&s.access_token&&s.expires_at>Date.now()/1000)return 'Bearer '+s.access_token;}catch(e){}return 'Bearer '+SUPA_KEY;},'Content-Type':'application/json','Prefer':'return=representation'};
 
 let wItems=[],tItems=[],cats=[],wCompleted=[],tCompleted=[];
 let pwItems=[],ptItems=[],pwCompleted=[],ptCompleted=[];
@@ -1937,6 +1939,12 @@ function spReset(){
 window.addEventListener('load', ()=>{ setTimeout(initSprintPlanner, 500); });
 // ═════════════════════════════════════════════════════════════════════════
 
+</script>
+<script type="module">
+// Keeps the sign-in token fresh for this page. With no session and the database locked, go to the main page to sign in.
+import { readSession, getAccessToken, anonymousAccessWorks } from './js/auth.js';
+if (readSession()) { getAccessToken(); setInterval(() => getAccessToken(), 5 * 60 * 1000); }
+else if (!(await anonymousAccessWorks())) location.replace('./');
 </script>
 </body>
 </html>
